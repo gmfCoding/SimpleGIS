@@ -89,11 +89,11 @@ body {
 }
 .layer-row:hover { background: var(--panel); }
 .layer-row.selected { background: var(--accent-dim); }
-.layer-row .name { flex: 1; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; cursor: pointer; }
-.layer-row input[type=checkbox] { cursor: pointer; }
+.layer-row .name { flex: 1 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; cursor: pointer; }
+.layer-row input[type=checkbox] { flex: 0 0 auto; width: auto; margin: 0; cursor: pointer; }
 .layer-children { padding-left: 16px; }
 .swatch { width: 12px; height: 12px; border-radius: 2px; flex: 0 0 auto; border: 1px solid #0006; }
-.layer-actions { display: flex; gap: 2px; }
+.layer-actions { display: flex; gap: 2px; flex: 0 0 auto; }
 .layer-actions button { background: none; border: none; color: var(--text-dim); cursor: pointer; padding: 2px 4px; }
 .layer-actions button:hover { color: var(--text); }
 
@@ -136,7 +136,7 @@ table.attr-table td[contenteditable=true] { cursor: text; }
 table.attr-table tr.selected-row td { background: #2f5fb855; }
 
 label { display: block; font-size: 12px; margin: 6px 0 2px; color: var(--text-dim); }
-input, select, textarea {
+input:not([type=checkbox]):not([type=radio]), select, textarea {
   background: var(--panel);
   border: 1px solid var(--border);
   color: var(--text);

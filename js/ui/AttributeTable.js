@@ -4,12 +4,15 @@ import { promptModal, confirmModal } from "./Modal.js";
 
 // Feature/table view: lists every feature's attributes for the selected vector layer,
 // supports inline cell editing, adding/removing rows (features) and columns (fields).
+// Row selection drives which feature(s) show editable vertices on the map when the
+// layer is in edit mode (single click = select one, ctrl/cmd = add, shift = range).
 export class AttributeTable {
   constructor({ map, layerManager, featureEditor }) {
     this.map = map;
     this.lm = layerManager;
     this.featureEditor = featureEditor;
     this.record = null;
+    this._anchorIndex = null;
     this.panel = document.getElementById("attributePanel");
     this.titleEl = document.getElementById("attrTitle");
     this.actionsEl = document.getElementById("attrActions");
@@ -18,7 +21,13 @@ export class AttributeTable {
 
     bus.on("feature:clicked", ({ record, featureLayer }) => {
       this.open(record);
-      this._highlightFid(featureLayer.feature?.properties?.__fid);
+      if (!record.editable) {
+        record.selectedFids = new Set([featureLayer.feature?.properties?.__fid]);
+      }
+      this._highlightSelection();
+    });
+    bus.on("selection:changed", ({ record }) => {
+      if (this.record === record) this._highlightSelection();
     });
   }
 
@@ -29,6 +38,7 @@ export class AttributeTable {
 
   open(record) {
     this.record = record;
+    record.selectedFids = record.selectedFids || new Set();
     this.panel.classList.remove("hidden");
     this.titleEl.textContent = `Attributes — ${record.name}`;
     this._renderActions();
@@ -43,7 +53,11 @@ export class AttributeTable {
     const addCol = document.createElement("button");
     addCol.className = "btn"; addCol.textContent = "+ Field";
     addCol.onclick = () => this._addField();
-    this.actionsEl.append(addRow, addCol);
+    const hint = document.createElement("span");
+    hint.className = "hint";
+    hint.style.marginLeft = "8px";
+    hint.textContent = "Ctrl/Cmd+click or Shift+click rows to multi-select for editing.";
+    this.actionsEl.append(addRow, addCol, hint);
   }
 
   _fields() {
@@ -63,15 +77,17 @@ export class AttributeTable {
     table.appendChild(thead);
     const tbody = document.createElement("tbody");
 
-    this.record.geojson.features.forEach((feature) => {
+    this.record.geojson.features.forEach((feature, index) => {
       feature.properties = feature.properties || {};
       const tr = document.createElement("tr");
       tr.dataset.fid = feature.properties.__fid;
       const delTd = document.createElement("td");
       const delBtn = document.createElement("button");
       delBtn.className = "icon-btn"; delBtn.textContent = "🗑";
-      delBtn.onclick = async () => {
+      delBtn.onclick = async (e) => {
+        e.stopPropagation();
         if (await confirmModal("Delete feature", "Remove this feature and its geometry?")) {
+          this.record.selectedFids?.delete(feature.properties.__fid);
           this.record.geojson.features = this.record.geojson.features.filter((f) => f.properties.__fid !== feature.properties.__fid);
           this.featureEditor.redraw(this.record);
           this._renderTable();
@@ -90,15 +106,33 @@ export class AttributeTable {
         };
         tr.appendChild(td);
       }
-      tr.onclick = (e) => {
-        if (e.target.isContentEditable) return;
-        this._zoomToFeature(feature);
-      };
+      tr.onclick = (e) => this._onRowClick(e, feature, index);
       tbody.appendChild(tr);
     });
     table.appendChild(tbody);
     this.wrapEl.innerHTML = "";
     this.wrapEl.appendChild(table);
+    this._highlightSelection();
+  }
+
+  _onRowClick(e, feature, index) {
+    const fid = feature.properties.__fid;
+    const selected = this.record.selectedFids;
+    if (e.shiftKey && this._anchorIndex != null) {
+      const [lo, hi] = [this._anchorIndex, index].sort((a, b) => a - b);
+      selected.clear();
+      for (let i = lo; i <= hi; i++) selected.add(this.record.geojson.features[i].properties.__fid);
+    } else if (e.ctrlKey || e.metaKey) {
+      selected.has(fid) ? selected.delete(fid) : selected.add(fid);
+      this._anchorIndex = index;
+    } else {
+      selected.clear();
+      selected.add(fid);
+      this._anchorIndex = index;
+      this._zoomToFeature(feature);
+    }
+    this._highlightSelection();
+    if (this.record.editable) this.featureEditor.setEditingSelection(this.record.id, selected);
   }
 
   _zoomToFeature(feature) {
@@ -107,14 +141,16 @@ export class AttributeTable {
     const layer = L.geoJSON(feature);
     const b = layer.getBounds();
     if (b.isValid()) this.map.fitBounds(b, { maxZoom: 18 });
-    this._highlightFid(feature.properties.__fid);
   }
 
-  _highlightFid(fid) {
-    this.wrapEl.querySelectorAll("tr.selected-row").forEach((r) => r.classList.remove("selected-row"));
-    const row = this.wrapEl.querySelector(`tr[data-fid="${fid}"]`);
-    row?.classList.add("selected-row");
-    row?.scrollIntoView({ block: "nearest" });
+  _highlightSelection() {
+    const selected = this.record?.selectedFids || new Set();
+    this.wrapEl.querySelectorAll("tr").forEach((r) => {
+      const on = selected.has(Number(r.dataset.fid)) || selected.has(r.dataset.fid);
+      r.classList.toggle("selected-row", on);
+    });
+    const first = this.wrapEl.querySelector("tr.selected-row");
+    first?.scrollIntoView({ block: "nearest" });
   }
 
   async _addRow() {

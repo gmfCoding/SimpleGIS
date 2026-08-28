@@ -4,6 +4,7 @@ import { FeatureEditor } from "./editing/FeatureEditor.js";
 import { VertexConstraints } from "./editing/VertexConstraints.js";
 import { LayerPanel } from "./ui/LayerPanel.js";
 import { AttributeTable } from "./ui/AttributeTable.js";
+import { LayerPropertiesPanel } from "./ui/LayerPropertiesPanel.js";
 import { GeoreferencePanel } from "./ui/GeoreferencePanel.js";
 import { ConsolePanel } from "./ui/ConsolePanel.js";
 import { CrsPanel } from "./ui/CrsPanel.js";
@@ -34,6 +35,7 @@ function main() {
 
   const attributeTable = new AttributeTable({ map, layerManager, featureEditor });
   new LayerPanel({ map, layerManager, featureEditor, attributeTable });
+  new LayerPropertiesPanel({ layerManager, featureEditor });
   new GeoreferencePanel({ map, layerManager });
   new ConsolePanel({ layerManager, featureEditor });
   new CrsPanel();

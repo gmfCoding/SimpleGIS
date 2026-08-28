@@ -120,7 +120,7 @@ export class LayerPanel {
     actions.className = "layer-actions";
     if (rec.type === "vector") {
       actions.appendChild(this._actionBtn("📝", "Attribute table", () => this.attributeTable.open(rec)));
-      const editBtn = this._actionBtn(rec.editable ? "✅" : "✏️", "Toggle vertex editing", () => {
+      const editBtn = this._actionBtn(rec.editable ? "✅" : "✏️", "Edit mode (edit selected feature(s) — select rows in the attribute table)", () => {
         this.featureEditor.setEditable(rec.id, !rec.editable);
         this.render();
       });
@@ -130,6 +130,10 @@ export class LayerPanel {
     if (rec.type === "raster") {
       actions.appendChild(this._actionBtn("📍", "Georeference", () => { this.lm.select(rec.id); bus.emit("georef:target", rec); }));
     }
+    actions.appendChild(this._actionBtn("⚙", "Properties", () => {
+      this.lm.select(rec.id);
+      document.querySelector('.tab-btn[data-tab="properties"]').click();
+    }));
     actions.appendChild(this._actionBtn("🗑", "Delete", async () => {
       if (await confirmModal("Delete layer", `Delete "${rec.name}"? This cannot be undone.`)) this.lm.remove(rec.id);
     }));

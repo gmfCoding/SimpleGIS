@@ -1,0 +1,123 @@
+import { bus } from "../core/EventBus.js";
+import { assignCategoryColors } from "../layers/LayerFactory.js";
+
+// Layer Properties: rendering / symbology controls for vector layers, opacity + a link
+// into the georeferencing tool for raster layers. Always reflects the currently
+// selected layer in the Layers panel.
+export class LayerPropertiesPanel {
+  constructor({ layerManager, featureEditor }) {
+    this.lm = layerManager;
+    this.featureEditor = featureEditor;
+    this.el = document.getElementById("propertiesPanel");
+    bus.on("layers:selected", () => this._render());
+    bus.on("layers:changed", () => this._render());
+    this._render();
+  }
+
+  _render() {
+    const record = this.lm.selected();
+    if (!record || record.type === "group") {
+      this.el.innerHTML = `<p class="hint">Select a layer in the Layers panel to view its properties.</p>`;
+      return;
+    }
+    if (record.type === "vector") this._renderVector(record);
+    else if (record.type === "raster") this._renderRaster(record);
+  }
+
+  _renderVector(record) {
+    record.style = record.style || {};
+    const s = record.style;
+    const fields = [...new Set(record.geojson.features.flatMap((f) => Object.keys(f.properties || {}).filter((k) => !k.startsWith("__"))))];
+
+    this.el.innerHTML = `
+      <div><strong>${record.name}</strong></div>
+      <p class="hint">${record.geojson.features.length} feature(s)</p>
+      <label>Symbology</label>
+      <select id="pSymMode">
+        <option value="single" ${s.mode !== "categorized" ? "selected" : ""}>Single symbol</option>
+        <option value="categorized" ${s.mode === "categorized" ? "selected" : ""}>Categorized by field</option>
+      </select>
+
+      <div id="pSingleBlock" style="${s.mode === "categorized" ? "display:none" : ""}">
+        <label>Stroke color</label>
+        <input type="color" id="pColor" value="${s.color || "#4d8dff"}" />
+        <label>Fill color</label>
+        <input type="color" id="pFillColor" value="${s.fillColor || "#4d8dff"}" />
+      </div>
+
+      <div id="pCatBlock" style="${s.mode === "categorized" ? "" : "display:none"}">
+        <label>Field</label>
+        <select id="pField"><option value="">— choose —</option>${fields.map((f) => `<option value="${f}" ${s.field === f ? "selected" : ""}>${f}</option>`).join("")}</select>
+        <div id="pLegend" class="cp-table" style="margin-top:6px;"></div>
+      </div>
+
+      <label>Fill opacity (${Math.round((s.fillOpacity ?? 0.25) * 100)}%)</label>
+      <input type="range" id="pFillOpacity" min="0" max="1" step="0.05" value="${s.fillOpacity ?? 0.25}" />
+      <label>Stroke weight (${s.weight ?? 2}px)</label>
+      <input type="range" id="pWeight" min="1" max="10" step="1" value="${s.weight ?? 2}" />
+      <label>Point radius (${s.radius ?? 6}px)</label>
+      <input type="range" id="pRadius" min="2" max="20" step="1" value="${s.radius ?? 6}" />
+    `;
+
+    const apply = () => { this.featureEditor.redraw(record); };
+
+    this.el.querySelector("#pSymMode").onchange = (e) => {
+      s.mode = e.target.value;
+      if (s.mode === "categorized" && s.field) s.categories = assignCategoryColors(record.geojson, s.field);
+      this._render();
+      apply();
+    };
+    this.el.querySelector("#pColor").oninput = (e) => { s.color = e.target.value; apply(); };
+    this.el.querySelector("#pFillColor").oninput = (e) => { s.fillColor = e.target.value; apply(); };
+    this.el.querySelector("#pFillOpacity").oninput = (e) => { s.fillOpacity = Number(e.target.value); apply(); };
+    this.el.querySelector("#pWeight").oninput = (e) => { s.weight = Number(e.target.value); apply(); };
+    this.el.querySelector("#pRadius").oninput = (e) => { s.radius = Number(e.target.value); apply(); };
+
+    const fieldSel = this.el.querySelector("#pField");
+    if (fieldSel) {
+      fieldSel.onchange = (e) => {
+        s.field = e.target.value || null;
+        s.categories = s.field ? assignCategoryColors(record.geojson, s.field) : {};
+        this._renderLegend(record);
+        apply();
+      };
+    }
+    if (s.mode === "categorized" && s.field) this._renderLegend(record);
+  }
+
+  _renderLegend(record) {
+    const s = record.style;
+    const legend = this.el.querySelector("#pLegend");
+    if (!legend) return;
+    const entries = Object.entries(s.categories || {});
+    legend.innerHTML = entries.map(([value, color], i) => `
+      <div class="field-row" style="margin-bottom:3px;">
+        <input type="color" data-value="${value}" value="${color}" style="flex:0 0 32px;" />
+        <span style="flex:1;">${value || "(blank)"}</span>
+      </div>`).join("") || `<span class="hint">No values found for this field.</span>`;
+    legend.querySelectorAll("input[type=color]").forEach((input) => {
+      input.oninput = () => {
+        s.categories[input.dataset.value] = input.value;
+        this.featureEditor.redraw(record);
+      };
+    });
+  }
+
+  _renderRaster(record) {
+    this.el.innerHTML = `
+      <div><strong>${record.name}</strong></div>
+      <p class="hint">${record.width}×${record.height}px — ${record.georeferenced ? "georeferenced" : "not yet georeferenced"}</p>
+      <label>Opacity (${Math.round((record.opacity ?? 1) * 100)}%)</label>
+      <input type="range" id="pOpacity" min="0" max="1" step="0.05" value="${record.opacity ?? 1}" />
+      <button class="btn" id="pOpenGeoref" style="margin-top:10px;">📍 Open Georeferencing Tool</button>
+    `;
+    this.el.querySelector("#pOpacity").oninput = (e) => {
+      record.opacity = Number(e.target.value);
+      record.leafletLayer?.setOpacity(record.opacity);
+    };
+    this.el.querySelector("#pOpenGeoref").onclick = () => {
+      document.querySelector('.tab-btn[data-tab="georef"]').click();
+      bus.emit("georef:target", record);
+    };
+  }
+}

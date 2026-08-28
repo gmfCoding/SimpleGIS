@@ -168,3 +168,12 @@ textarea { font-family: "Cascadia Code", Consolas, monospace; min-height: 160px;
 .log-line.ok { color: var(--ok); }
 
 .leaflet-container { background: #12141a; }
+
+.gizmo-handle {
+  display: flex; align-items: center; justify-content: center;
+  width: 22px; height: 22px; border-radius: 50%;
+  background: var(--accent); color: #fff; font-size: 13px;
+  border: 2px solid #fff; box-shadow: 0 0 4px #000a; cursor: grab;
+}
+.gizmo-handle.scale { background: var(--ok); }
+.gizmo-handle.rotate { background: var(--danger); }

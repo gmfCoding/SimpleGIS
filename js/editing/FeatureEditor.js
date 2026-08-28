@@ -26,10 +26,29 @@ export class FeatureEditor {
     record.leafletLayer.eachLayer((l) => {
       l.on("click", (ev) => {
         L.DomEvent.stopPropagation(ev);
-        bus.emit("feature:clicked", { record, featureLayer: l });
+        this._onFeatureClick(record, l, ev.originalEvent);
       });
     });
+    this._applyEditingState(record);
     bus.emit("layers:changed");
+  }
+
+  // Clicking a feature while its layer is in edit mode selects it (ctrl/cmd = add to
+  // selection, plain click = replace selection) and only that selection gets vertex
+  // handles; otherwise a click just opens the attribute table on the feature.
+  _onFeatureClick(record, featureLayer, originalEvent) {
+    const fid = featureLayer.feature?.properties?.__fid;
+    if (record.editable && fid != null) {
+      record.selectedFids = record.selectedFids || new Set();
+      if (originalEvent?.ctrlKey || originalEvent?.metaKey) {
+        record.selectedFids.has(fid) ? record.selectedFids.delete(fid) : record.selectedFids.add(fid);
+      } else {
+        record.selectedFids = new Set([fid]);
+      }
+      this._applyEditingState(record);
+      bus.emit("selection:changed", { record });
+    }
+    bus.emit("feature:clicked", { record, featureLayer, originalEvent });
   }
 
   ensureFids(geojson) {
@@ -68,14 +87,33 @@ export class FeatureEditor {
     this.activeLayerId = null;
   }
 
-  // Enable/disable vertex editing for every feature of a layer.
+  // Turns edit mode on/off for a layer as a whole. Which individual features actually
+  // show draggable vertices is controlled separately by setEditingSelection().
   setEditable(layerId, enabled) {
     const record = this.lm.get(layerId);
     if (!record?.leafletLayer) return;
     record.editable = enabled;
+    if (!enabled) record.selectedFids = new Set();
+    this._applyEditingState(record);
+  }
+
+  // Replaces the set of feature ids (fids) whose vertices are editable — called when the
+  // attribute table selection changes, or when a feature is clicked directly on the map.
+  setEditingSelection(layerId, fidSet) {
+    const record = this.lm.get(layerId);
+    if (!record) return;
+    record.selectedFids = new Set(fidSet);
+    this._applyEditingState(record);
+  }
+
+  _applyEditingState(record) {
+    if (!record.leafletLayer) return;
+    const selected = record.selectedFids || new Set();
     record.leafletLayer.eachLayer((l) => {
-      if (enabled) l.enableEdit?.();
-      else l.disableEdit?.();
+      const fid = l.feature?.properties?.__fid;
+      const shouldEdit = record.editable && selected.has(fid);
+      if (shouldEdit && !l.editEnabled?.()) l.enableEdit?.();
+      else if (!shouldEdit && l.editEnabled?.()) l.disableEdit?.();
     });
   }
 
@@ -100,6 +138,7 @@ export class FeatureEditor {
   deleteFeature(record, featureLayer) {
     const fid = featureLayer.feature?.properties?.__fid;
     record.geojson.features = record.geojson.features.filter((f) => f.properties?.__fid !== fid);
+    record.selectedFids?.delete(fid);
     this.redraw(record);
   }
 }

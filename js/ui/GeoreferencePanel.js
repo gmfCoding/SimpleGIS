@@ -1,120 +1,195 @@
 import { bus } from "../core/EventBus.js";
 import { solveGeoreference, warpImage, minControlPoints } from "../georeference/Georeferencer.js";
 import { buildImageOverlay } from "../layers/LayerFactory.js";
+import { RasterGizmo } from "../georeference/RasterGizmo.js";
 
 const L = window.L;
 
-// Georeferencing workflow: pick a pixel on the raw source raster, then the matching
-// world location on the map, repeat for >=3 (affine) or >=6 (2nd order polynomial) points,
-// then warp the raster onto a north-up canvas using the fitted transform.
+// Georeferencing workflow, entirely on the main map (no separate preview canvas):
+//  - "Move / Scale / Rotate" drops draggable gizmo handles that reposition the raw raster
+//    as a rectangle in world space; every drag re-warps the source image through the
+//    resulting affine transform for a live, correctly rotated preview.
+//  - "Add control points" lets the user click a point on the displayed raster (converted
+//    back to source-pixel coordinates via the current transform) followed by its matching
+//    real-world location, then fits an affine/2nd-order polynomial from those pairs.
 export class GeoreferencePanel {
   constructor({ map, layerManager }) {
     this.map = map;
     this.lm = layerManager;
     this.el = document.getElementById("georefPanel");
     this.record = null;
-    this.points = [];
     this.order = 1;
-    this.tempPx = null;
+    this.gizmo = null;
+    this.mode = null; // 'gizmo' | 'points' | null
+    this.points = [];
+    this.pointMarkers = [];
+    this.pendingSource = null;
+    this._warping = false;
 
     bus.on("georef:target", (rec) => this._setTarget(rec));
     this._render();
   }
 
   _setTarget(rec) {
+    if (this.record && this.record !== rec) this._teardown();
     this.record = rec;
-    this.points = [];
-    this.tempPx = null;
+    rec.sourceDataUrl = rec.sourceDataUrl || rec.dataUrl;
+    rec._gizmoState = rec._gizmoState || RasterGizmo.fromBounds(rec.bounds);
+    rec._controlPoints = rec._controlPoints || [];
+    this.points = rec._controlPoints;
+    if (!rec._currentTransform) this._refreshTransformFromGizmoState(rec);
     document.querySelector('.tab-btn[data-tab="georef"]').click();
     this._render();
   }
 
+  _refreshTransformFromGizmoState(rec) {
+    const pts = RasterGizmo.controlPointsOf(rec._gizmoState, rec.width, rec.height);
+    rec._currentTransform = solveGeoreference(pts, 1);
+  }
+
   _render() {
     if (!this.record) {
-      this.el.innerHTML = `<p class="hint">Select a raster layer's 📍 button in the Layers panel to start georeferencing.</p>`;
+      this.el.innerHTML = `<p class="hint">Select a raster layer's 📍 button (Layers panel or Properties) to start georeferencing.</p>`;
       return;
     }
+    const rec = this.record;
     this.el.innerHTML = `
-      <div><strong>${this.record.name}</strong></div>
-      <label>Polynomial order</label>
-      <select id="grOrder">
-        <option value="1" ${this.order === 1 ? "selected" : ""}>1 — Affine (min 3 pts)</option>
-        <option value="2" ${this.order === 2 ? "selected" : ""}>2 — Polynomial (min 6 pts)</option>
-      </select>
-      <p class="hint">1. Click a point on the source image below. 2. Click the matching location on the map.</p>
-      <canvas id="grCanvas" style="width:100%; border:1px solid var(--border); cursor:crosshair;"></canvas>
-      <div class="hint" id="grStatus">Click on the image to begin.</div>
-      <table class="cp-table" id="grPoints"></table>
+      <div><strong>${rec.name}</strong></div>
+      <p class="hint">${rec.georeferenced ? "Georeferenced." : "Not yet georeferenced."} Tools work directly on the map.</p>
+      <div class="field-row">
+        <button class="btn ${this.mode === "gizmo" ? "active" : ""}" id="grGizmoBtn">✥ Move / Scale / Rotate</button>
+        <button class="btn ${this.mode === "points" ? "active" : ""}" id="grPointsBtn">📍 Add control points</button>
+      </div>
+      <div class="hint" id="grStatus">${this._statusHint()}</div>
+
+      <div id="grPointsSection" style="${this.mode === "points" ? "" : "display:none"}">
+        <label>Polynomial order</label>
+        <select id="grOrder">
+          <option value="1" ${this.order === 1 ? "selected" : ""}>1 — Affine (min 3 pts)</option>
+          <option value="2" ${this.order === 2 ? "selected" : ""}>2 — Polynomial (min 6 pts)</option>
+        </select>
+        <table class="cp-table" id="grPoints"></table>
+        <div class="field-row" style="margin-top:6px;">
+          <button class="btn" id="grClear">Clear points</button>
+          <button class="btn" id="grSolve">Solve & Warp</button>
+        </div>
+      </div>
       <div class="field-row" style="margin-top:8px;">
-        <button class="btn" id="grClear">Clear points</button>
-        <button class="btn" id="grApply">Warp & Apply</button>
+        <button class="btn" id="grReset">Reset placement</button>
       </div>
     `;
-    this.el.querySelector("#grOrder").onchange = (e) => { this.order = Number(e.target.value); };
-    this.el.querySelector("#grClear").onclick = () => { this.points = []; this.tempPx = null; this._renderPoints(); };
-    this.el.querySelector("#grApply").onclick = () => this._apply();
-    this._setupCanvas();
+    this.el.querySelector("#grGizmoBtn").onclick = () => this._setMode(this.mode === "gizmo" ? null : "gizmo");
+    this.el.querySelector("#grPointsBtn").onclick = () => this._setMode(this.mode === "points" ? null : "points");
+    this.el.querySelector("#grReset").onclick = () => this._resetPlacement();
+    const orderSel = this.el.querySelector("#grOrder");
+    if (orderSel) orderSel.onchange = (e) => { this.order = Number(e.target.value); };
+    const clearBtn = this.el.querySelector("#grClear");
+    if (clearBtn) clearBtn.onclick = () => this._clearPoints();
+    const solveBtn = this.el.querySelector("#grSolve");
+    if (solveBtn) solveBtn.onclick = () => this._solvePoints();
     this._renderPoints();
   }
 
-  _setupCanvas() {
-    const canvas = this.el.querySelector("#grCanvas");
-    const img = new Image();
-    img.onload = () => {
-      const scale = Math.min(1, 280 / img.width);
-      canvas.width = img.width * scale;
-      canvas.height = img.height * scale;
-      this._imgScale = scale;
-      this._imgNaturalW = img.width;
-      this._imgNaturalH = img.height;
-      const ctx = canvas.getContext("2d");
-      ctx.drawImage(img, 0, 0, canvas.width, canvas.height);
-      this._drawMarkers(ctx, canvas);
-    };
-    img.src = this.record.dataUrl;
-    canvas.onclick = (e) => {
-      const rect = canvas.getBoundingClientRect();
-      const cx = e.clientX - rect.left, cy = e.clientY - rect.top;
-      this.tempPx = { px: cx / this._imgScale, py: cy / this._imgScale };
-      const ctx = canvas.getContext("2d");
-      ctx.clearRect(0, 0, canvas.width, canvas.height);
-      const img2 = new Image(); img2.src = this.record.dataUrl;
-      ctx.drawImage(img2, 0, 0, canvas.width, canvas.height);
-      this._drawMarkers(ctx, canvas);
-      this.el.querySelector("#grStatus").textContent = "Now click the matching location on the map…";
-      this.map.once("click", (ev) => this._onMapClick(ev));
-    };
+  _statusHint() {
+    if (this.mode === "gizmo") return "Drag ✥ to move, ⤡ to scale, ⟳ to rotate the raster.";
+    if (this.mode === "points") {
+      return this.pendingSource
+        ? "Now click the matching real-world location on the map."
+        : "Click a point on the displayed raster, then its real-world match.";
+    }
+    return "Choose a tool to begin.";
   }
 
-  _drawMarkers(ctx, canvas) {
-    ctx.fillStyle = "#ff6b6b";
-    for (const p of this.points) {
-      ctx.beginPath();
-      ctx.arc(p.px * this._imgScale, p.py * this._imgScale, 3, 0, 7);
-      ctx.fill();
-    }
-    if (this.tempPx) {
-      ctx.fillStyle = "#ffd43b";
-      ctx.beginPath();
-      ctx.arc(this.tempPx.px * this._imgScale, this.tempPx.py * this._imgScale, 4, 0, 7);
-      ctx.fill();
+  _setMode(mode) {
+    this._teardownMode();
+    this.mode = mode;
+    if (mode === "gizmo") this._enableGizmo();
+    if (mode === "points") this._enablePointPicking();
+    this._render();
+  }
+
+  _enableGizmo() {
+    const rec = this.record;
+    this.gizmo = new RasterGizmo(this.map, rec._gizmoState, () => this._onGizmoChange());
+  }
+
+  _onGizmoChange() {
+    if (this._warping) return;
+    this._warping = true;
+    requestAnimationFrame(() => {
+      this._warpFromGizmo({ fast: true });
+      this._warping = false;
+    });
+  }
+
+  async _warpFromGizmo({ fast }) {
+    const rec = this.record;
+    const img = await this._loadSourceImage(rec);
+    const pts = this.gizmo.controlPoints(rec.width, rec.height);
+    const transform = solveGeoreference(pts, 1);
+    rec._currentTransform = transform;
+    const { dataUrl, bounds } = warpImage(img, transform, fast ? 500 : 1600);
+    rec.dataUrl = dataUrl;
+    rec.bounds = bounds;
+    this._replaceOverlay(rec);
+  }
+
+  _loadSourceImage(rec) {
+    if (rec._sourceImg) return Promise.resolve(rec._sourceImg);
+    return new Promise((resolve) => {
+      const img = new Image();
+      img.onload = () => { rec._sourceImg = img; resolve(img); };
+      img.src = rec.sourceDataUrl;
+    });
+  }
+
+  _replaceOverlay(rec) {
+    if (rec.leafletLayer) this.map.removeLayer(rec.leafletLayer);
+    rec.leafletLayer = buildImageOverlay(rec.dataUrl, rec.bounds, rec.opacity ?? 1);
+    if (rec.visible) rec.leafletLayer.addTo(this.map);
+  }
+
+  _enablePointPicking() {
+    this._clickHandler = (e) => this._onMapClickForPoints(e);
+    this.map.on("click", this._clickHandler);
+    this._redrawPointMarkers();
+  }
+
+  _onMapClickForPoints(e) {
+    const rec = this.record;
+    if (!this.pendingSource) {
+      const [px, py] = rec._currentTransform.inverse(e.latlng.lng, e.latlng.lat);
+      if (px < -rec.width * 0.1 || px > rec.width * 1.1 || py < -rec.height * 0.1 || py > rec.height * 1.1) {
+        alert("Click on the raster image itself to pick the source point.");
+        return;
+      }
+      this.pendingSource = { px, py, latlng: e.latlng };
+      this._redrawPointMarkers();
+      this._render();
+    } else {
+      this.points.push({ px: this.pendingSource.px, py: this.pendingSource.py, lon: e.latlng.lng, lat: e.latlng.lat });
+      this.pendingSource = null;
+      this._redrawPointMarkers();
+      this._render();
     }
   }
 
-  _onMapClick(ev) {
-    if (!this.tempPx) return;
-    this.points.push({ px: this.tempPx.px, py: this.tempPx.py, lon: ev.latlng.lng, lat: ev.latlng.lat });
-    this.tempPx = null;
-    this.el.querySelector("#grStatus").textContent = "Click on the image to add another point.";
-    this._renderPoints();
-    const canvas = this.el.querySelector("#grCanvas");
-    const ctx = canvas.getContext("2d");
-    const img2 = new Image(); img2.src = this.record.dataUrl;
-    img2.onload = () => { ctx.drawImage(img2, 0, 0, canvas.width, canvas.height); this._drawMarkers(ctx, canvas); };
+  _redrawPointMarkers() {
+    this.pointMarkers.forEach((m) => this.map.removeLayer(m));
+    this.pointMarkers = [];
+    this.points.forEach((p, i) => {
+      const src = L.circleMarker([p.lat, p.lon], { radius: 5, color: "#ffd43b", fillColor: "#ffd43b", fillOpacity: 1 })
+        .bindTooltip(`#${i + 1}`, { permanent: true, direction: "top" }).addTo(this.map);
+      this.pointMarkers.push(src);
+    });
+    if (this.pendingSource) {
+      this.pointMarkers.push(L.circleMarker(this.pendingSource.latlng, { radius: 6, color: "#ff6b6b", fillColor: "#ff6b6b", fillOpacity: 1 }).addTo(this.map));
+    }
   }
 
   _renderPoints() {
     const table = this.el.querySelector("#grPoints");
+    if (!table) return;
     table.innerHTML = `<tr><th>#</th><th>px</th><th>py</th><th>lon</th><th>lat</th><th></th></tr>` +
       this.points.map((p, i) => `<tr>
         <td>${i + 1}</td><td>${p.px.toFixed(1)}</td><td>${p.py.toFixed(1)}</td>
@@ -122,30 +197,56 @@ export class GeoreferencePanel {
         <td><button class="icon-btn" data-i="${i}">🗑</button></td>
       </tr>`).join("");
     table.querySelectorAll("button[data-i]").forEach((b) => {
-      b.onclick = () => { this.points.splice(Number(b.dataset.i), 1); this._renderPoints(); };
+      b.onclick = () => { this.points.splice(Number(b.dataset.i), 1); this._redrawPointMarkers(); this._renderPoints(); };
     });
   }
 
-  _apply() {
+  _clearPoints() {
+    this.points.length = 0;
+    this.pendingSource = null;
+    this._redrawPointMarkers();
+    this._renderPoints();
+  }
+
+  async _solvePoints() {
     const need = minControlPoints(this.order);
-    if (this.points.length < need) {
-      alert(`Need at least ${need} control points for order ${this.order}.`);
-      return;
-    }
+    if (this.points.length < need) { alert(`Need at least ${need} control points for order ${this.order}.`); return; }
+    const rec = this.record;
     const transform = solveGeoreference(this.points, this.order);
-    const img = new Image();
-    img.onload = () => {
-      const { dataUrl, bounds } = warpImage(img, transform);
-      this.record.dataUrl = dataUrl;
-      this.record.bounds = bounds;
-      this.record.georeferenced = true;
-      if (this.record.leafletLayer) this.map.removeLayer(this.record.leafletLayer);
-      this.record.leafletLayer = buildImageOverlay(dataUrl, bounds);
-      if (this.record.visible) this.record.leafletLayer.addTo(this.map);
-      this.map.fitBounds(L.latLngBounds(bounds));
-      bus.emit("layers:changed");
-      this.el.querySelector("#grStatus").textContent = "Georeferencing applied.";
-    };
-    img.src = this.record.dataUrl;
+    rec._currentTransform = transform;
+    const img = await this._loadSourceImage(rec);
+    const { dataUrl, bounds } = warpImage(img, transform, 1600);
+    rec.dataUrl = dataUrl;
+    rec.bounds = bounds;
+    rec.georeferenced = true;
+    this._replaceOverlay(rec);
+    this.map.fitBounds(L.latLngBounds(bounds));
+    this._setMode(null); // drop gizmo/points listeners; control points list is preserved on the record
+    bus.emit("layers:changed");
+  }
+
+  _resetPlacement() {
+    const rec = this.record;
+    rec.dataUrl = rec.sourceDataUrl;
+    rec._sourceImg = null;
+    rec.georeferenced = false;
+    rec._gizmoState = RasterGizmo.fromBounds(rec.bounds);
+    this._refreshTransformFromGizmoState(rec);
+    this._replaceOverlay(rec);
+    if (this.gizmo) { this.gizmo.destroy(); this.gizmo = new RasterGizmo(this.map, rec._gizmoState, () => this._onGizmoChange()); }
+    bus.emit("layers:changed");
+  }
+
+  _teardownMode() {
+    if (this.gizmo) { this.gizmo.destroy(); this.gizmo = null; }
+    if (this._clickHandler) { this.map.off("click", this._clickHandler); this._clickHandler = null; }
+  }
+
+  _teardown() {
+    this._teardownMode();
+    this.pointMarkers.forEach((m) => this.map.removeLayer(m));
+    this.pointMarkers = [];
+    this.pendingSource = null;
+    this.mode = null;
   }
 }

@@ -13,9 +13,10 @@ const L = window.L;
 //    back to source-pixel coordinates via the current transform) followed by its matching
 //    real-world location, then fits an affine/2nd-order polynomial from those pairs.
 export class GeoreferencePanel {
-  constructor({ map, layerManager }) {
+  constructor({ map, layerManager, featureEditor }) {
     this.map = map;
     this.lm = layerManager;
+    this.featureEditor = featureEditor;
     this.el = document.getElementById("georefPanel");
     this.record = null;
     this.order = 1;
@@ -117,6 +118,7 @@ export class GeoreferencePanel {
 
   _enableGizmo() {
     const rec = this.record;
+    this._setFeatureInteractivity(false);
     this.gizmo = new RasterGizmo(this.map, rec._gizmoState, () => this._onGizmoChange());
   }
 
@@ -157,9 +159,17 @@ export class GeoreferencePanel {
   }
 
   _enablePointPicking() {
+    this._setFeatureInteractivity(false);
     this._clickHandler = (e) => this._onMapClickForPoints(e);
     this.map.on("click", this._clickHandler);
     this._redrawPointMarkers();
+  }
+
+  // Vector layer clicks stop propagation (they select/pop up their own feature), which
+  // would swallow the map click used for gizmo/control-point picking — so while a
+  // georeferencing tool is active, let those clicks bubble straight through to the map.
+  _setFeatureInteractivity(enabled) {
+    this.featureEditor.suppressFeatureClicks = !enabled;
   }
 
   _onMapClickForPoints(e) {
@@ -261,6 +271,7 @@ export class GeoreferencePanel {
   }
 
   _teardownMode() {
+    this._setFeatureInteractivity(true);
     if (this.gizmo) { this.gizmo.destroy(); this.gizmo = null; }
     if (this._clickHandler) { this.map.off("click", this._clickHandler); this._clickHandler = null; }
   }

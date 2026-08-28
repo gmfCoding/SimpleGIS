@@ -7,13 +7,14 @@ export function nextFid() { return _fid++; }
 
 // Handles feature create / vertex-edit / delete for vector layers using Leaflet.Editable.
 // A vector layer record keeps its data as GeoJSON; the rendered Leaflet layer is rebuilt
-// whenever the GeoJSON changes so styling & popups stay consistent.
+// whenever the GeoJSON changes so styling stays consistent.
 export class FeatureEditor {
   constructor(map, layerManager) {
     this.map = map;
     this.lm = layerManager;
     this.activeLayerId = null;
     this.editingFeatureLayer = null;
+    this.suppressFeatureClicks = false;
 
     map.on("editable:drawing:commit", (e) => this._onDrawCommit(e));
     map.on("editable:editing", (e) => this._onEdited(e));
@@ -25,6 +26,9 @@ export class FeatureEditor {
     if (record.visible) record.leafletLayer.addTo(this.map);
     record.leafletLayer.eachLayer((l) => {
       l.on("click", (ev) => {
+        // Let the click bubble to the map untouched (e.g. for georeferencing point-picking)
+        // instead of selecting/opening this feature while clicks are suppressed.
+        if (this.suppressFeatureClicks) return;
         L.DomEvent.stopPropagation(ev);
         this._onFeatureClick(record, l, ev.originalEvent);
       });

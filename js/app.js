@@ -36,7 +36,7 @@ function main() {
   const attributeTable = new AttributeTable({ map, layerManager, featureEditor });
   new LayerPanel({ map, layerManager, featureEditor, attributeTable });
   new LayerPropertiesPanel({ layerManager, featureEditor });
-  new GeoreferencePanel({ map, layerManager });
+  new GeoreferencePanel({ map, layerManager, featureEditor });
   new ConsolePanel({ layerManager, featureEditor });
   new CrsPanel();
   new Toolbar({ map, mapManager, layerManager, featureEditor, vertexConstraints });

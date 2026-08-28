@@ -1,5 +1,4 @@
-import { bus } from "../core/EventBus.js";
-import { buildVectorLayer, randomColor } from "../layers/LayerFactory.js";
+import { randomColor } from "../layers/LayerFactory.js";
 import { nextFid } from "../editing/FeatureEditor.js";
 
 // Custom JavaScript geoprocessing console. User scripts run in the page's own JS context
@@ -54,9 +53,7 @@ export class ConsolePanel {
         const fc = geojson.type === "FeatureCollection" ? geojson : { type: "FeatureCollection", features: [geojson] };
         for (const f of fc.features) { f.properties = f.properties || {}; if (f.properties.__fid == null) f.properties.__fid = nextFid(); }
         const rec = this.lm.addLayer({ name, type: "vector", geojson: fc, style: { color: randomColor() } });
-        rec.leafletLayer = buildVectorLayer(rec.geojson, rec.style);
-        if (rec.visible) rec.leafletLayer.addTo(this.lm.map);
-        bus.emit("layers:changed");
+        this.featureEditor.redraw(rec);
         return rec.id;
       },
       getLayer: (name) => layers.find((l) => l.name === name),

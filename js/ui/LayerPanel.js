@@ -1,5 +1,5 @@
 import { bus } from "../core/EventBus.js";
-import { buildVectorLayer, randomColor } from "../layers/LayerFactory.js";
+import { randomColor } from "../layers/LayerFactory.js";
 import { buildImageOverlay } from "../layers/LayerFactory.js";
 import { importVectorFile, exportGeoJson, exportShapefile, exportKml, exportKmz } from "../io/VectorIO.js";
 import { importRasterFile } from "../io/RasterIO.js";
@@ -39,9 +39,7 @@ export class LayerPanel {
       if (!name) return;
       const geojson = { type: "FeatureCollection", features: [] };
       const rec = this.lm.addLayer({ name, type: "vector", geojson, style: { color: randomColor() } });
-      rec.leafletLayer = buildVectorLayer(rec.geojson, rec.style);
-      if (rec.visible) rec.leafletLayer.addTo(this.map);
-      bus.emit("layers:changed");
+      this.featureEditor.redraw(rec);
     };
     this.toolbarEl.querySelector("#btnImportVector").onclick = () => this.toolbarEl.querySelector("#fileVector").click();
     this.toolbarEl.querySelector("#fileVector").onchange = async (e) => {
@@ -52,10 +50,8 @@ export class LayerPanel {
         const { name, geojson } = await importVectorFile(file);
         this.featureEditor.ensureFids(geojson);
         const rec = this.lm.addLayer({ name, type: "vector", geojson, style: { color: randomColor() } });
-        rec.leafletLayer = buildVectorLayer(rec.geojson, rec.style);
-        if (rec.visible) rec.leafletLayer.addTo(this.map);
+        this.featureEditor.redraw(rec);
         this.lm.zoomTo(rec.id);
-        bus.emit("layers:changed");
       } catch (err) {
         alert(`Import failed: ${err.message}`);
       }

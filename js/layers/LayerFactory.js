@@ -42,13 +42,6 @@ export function buildVectorLayer(geojson, style = {}) {
     pointToLayer: (feature, latlng) => L.circleMarker(latlng, {
       radius: s.radius, weight: s.weight, fillOpacity: s.fillOpacity, ...colorFor(feature, s),
     }),
-    onEachFeature: (feature, layer) => {
-      const props = Object.entries(feature.properties || {}).filter(([k]) => !k.startsWith("__"));
-      if (props.length) {
-        const rows = props.map(([k, v]) => `<tr><th>${k}</th><td>${v}</td></tr>`).join("");
-        layer.bindPopup(`<table class="cp-table">${rows}</table>`);
-      }
-    },
   });
 }
 

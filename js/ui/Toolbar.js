@@ -1,5 +1,5 @@
 import { saveProject, loadProject } from "../io/ProjectIO.js";
-import { buildVectorLayer, buildImageOverlay } from "../layers/LayerFactory.js";
+import { buildImageOverlay } from "../layers/LayerFactory.js";
 import { bus } from "../core/EventBus.js";
 import { promptModal } from "./Modal.js";
 
@@ -52,9 +52,11 @@ export class Toolbar {
       const { layers } = await loadProject(file);
       for (const l of layers) {
         const rec = this.lm.addLayer(l);
-        if (rec.type === "vector") rec.leafletLayer = buildVectorLayer(rec.geojson, rec.style);
-        else if (rec.type === "raster") rec.leafletLayer = buildImageOverlay(rec.dataUrl, rec.bounds);
-        if (rec.leafletLayer && rec.visible) rec.leafletLayer.addTo(this.map);
+        if (rec.type === "vector") this.featureEditor.redraw(rec);
+        else if (rec.type === "raster") {
+          rec.leafletLayer = buildImageOverlay(rec.dataUrl, rec.bounds, rec.opacity ?? 1);
+          if (rec.visible) rec.leafletLayer.addTo(this.map);
+        }
       }
       bus.emit("layers:changed");
     };

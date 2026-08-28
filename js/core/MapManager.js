@@ -7,6 +7,10 @@ export class MapManager {
   constructor(containerId) {
     this.map = L.map(containerId, { editable: true, zoomControl: true }).setView([-25.2744, 133.7751], 4);
 
+    // Feature popups are unused (attribute table is the canonical info view) — drop the
+    // pane entirely so it can never intercept clicks (e.g. while georeferencing).
+    this.map.getPane("popupPane")?.remove();
+
     this.baseLayers = {
       "OpenStreetMap": L.tileLayer("https://tile.openstreetmap.org/{z}/{x}/{y}.png", {
         attribution: "&copy; OpenStreetMap contributors", maxZoom: 19,

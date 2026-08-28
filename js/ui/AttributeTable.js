@@ -18,6 +18,7 @@ export class AttributeTable {
     this.actionsEl = document.getElementById("attrActions");
     this.wrapEl = document.getElementById("attrTableWrap");
     document.getElementById("attrClose").onclick = () => this.close();
+    this._initResize();
 
     bus.on("feature:clicked", ({ record, featureLayer }) => {
       this.open(record);
@@ -34,6 +35,29 @@ export class AttributeTable {
   close() {
     this.panel.classList.add("hidden");
     this.record = null;
+  }
+
+  // Lets the user drag the top handle to resize the panel within the map area,
+  // instead of it permanently occupying a fixed slice of the whole app layout.
+  _initResize() {
+    const handle = document.getElementById("attrResizeHandle");
+    handle.addEventListener("mousedown", (startEvent) => {
+      startEvent.preventDefault();
+      const startY = startEvent.clientY;
+      const startHeight = this.panel.getBoundingClientRect().height;
+      const mainAreaHeight = this.panel.parentElement.getBoundingClientRect().height;
+      const onMove = (e) => {
+        const delta = startY - e.clientY;
+        const newHeight = Math.min(mainAreaHeight * 0.8, Math.max(120, startHeight + delta));
+        this.panel.style.height = `${newHeight}px`;
+      };
+      const onUp = () => {
+        document.removeEventListener("mousemove", onMove);
+        document.removeEventListener("mouseup", onUp);
+      };
+      document.addEventListener("mousemove", onMove);
+      document.addEventListener("mouseup", onUp);
+    });
   }
 
   open(record) {

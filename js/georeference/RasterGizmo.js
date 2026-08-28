@@ -5,6 +5,7 @@
 // georeferencing — so a rotated/scaled preview can be produced with plain image overlays.
 const L = window.L;
 const turf = window.turf;
+export const GEOREF_PANE = "georefPane";
 
 function handleIcon(glyph, cls) {
   return L.divIcon({ className: `gizmo-handle ${cls}`, html: glyph, iconSize: [22, 22], iconAnchor: [11, 11] });
@@ -56,9 +57,14 @@ export class RasterGizmo {
   controlPoints(width, height) { return RasterGizmo.controlPointsOf(this.state, width, height); }
 
   _build() {
-    this.handles.move = L.marker(this._latlng(this.state.center), { icon: handleIcon("✥", "move"), draggable: true }).addTo(this.map);
-    this.handles.scale = L.marker(this._latlng(this.corners().br), { icon: handleIcon("⤡", "scale"), draggable: true }).addTo(this.map);
-    this.handles.rotate = L.marker(this._latlng(this._rotateHandlePos()), { icon: handleIcon("⟳", "rotate"), draggable: true }).addTo(this.map);
+    if (!this.map.getPane(GEOREF_PANE)) {
+      this.map.createPane(GEOREF_PANE);
+      this.map.getPane(GEOREF_PANE).style.zIndex = 650;
+    }
+    const opts = (cls) => ({ icon: handleIcon(cls.glyph, cls.name), draggable: true, pane: GEOREF_PANE });
+    this.handles.move = L.marker(this._latlng(this.state.center), opts({ glyph: "✥", name: "move" })).addTo(this.map);
+    this.handles.scale = L.marker(this._latlng(this.corners().br), opts({ glyph: "⤡", name: "scale" })).addTo(this.map);
+    this.handles.rotate = L.marker(this._latlng(this._rotateHandlePos()), opts({ glyph: "⟳", name: "rotate" })).addTo(this.map);
 
     this.handles.move.on("drag", (e) => {
       this.state.center = [e.latlng.lng, e.latlng.lat];

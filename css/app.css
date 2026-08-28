@@ -114,17 +114,32 @@ body {
 }
 
 #attributePanel {
-  flex: 0 0 260px;
+  position: absolute;
+  left: 0;
+  right: 0;
+  bottom: 0;
+  height: 38%;
+  min-height: 120px;
+  max-height: 80%;
   background: var(--bg-alt);
   border-top: 1px solid var(--border);
+  box-shadow: 0 -4px 12px #0006;
   display: flex;
   flex-direction: column;
+  z-index: 550;
 }
 #attributePanel.hidden { display: none; }
-.attr-header { display: flex; align-items: center; gap: 8px; padding: 6px 10px; border-bottom: 1px solid var(--border); }
+#attrResizeHandle {
+  height: 6px;
+  flex: 0 0 auto;
+  cursor: ns-resize;
+  background: var(--border);
+}
+#attrResizeHandle:hover { background: var(--accent); }
+.attr-header { flex: 0 0 auto; display: flex; align-items: center; gap: 8px; padding: 6px 10px; border-bottom: 1px solid var(--border); }
 .attr-header #attrTitle { font-weight: 600; }
 .attr-actions { flex: 1; display: flex; gap: 4px; }
-#attrTableWrap { flex: 1; overflow: auto; }
+#attrTableWrap { flex: 1; min-height: 0; overflow: auto; }
 table.attr-table { border-collapse: collapse; width: 100%; font-size: 12.5px; }
 table.attr-table th, table.attr-table td {
   border: 1px solid var(--border);

@@ -1,7 +1,7 @@
 import { bus } from "../core/EventBus.js";
 import { solveGeoreference, warpImage, minControlPoints } from "../georeference/Georeferencer.js";
 import { buildImageOverlay } from "../layers/LayerFactory.js";
-import { RasterGizmo } from "../georeference/RasterGizmo.js";
+import { RasterGizmo, GEOREF_PANE } from "../georeference/RasterGizmo.js";
 
 const L = window.L;
 
@@ -25,6 +25,13 @@ export class GeoreferencePanel {
     this.pointMarkers = [];
     this.pendingSource = null;
     this._warping = false;
+
+    // Dedicated pane above every data/raster layer so control points, the connecting
+    // lines and the gizmo handles are always visible while georeferencing.
+    if (!map.getPane(GEOREF_PANE)) {
+      map.createPane(GEOREF_PANE);
+      map.getPane(GEOREF_PANE).style.zIndex = 650;
+    }
 
     bus.on("georef:target", (rec) => this._setTarget(rec));
     this._render();
@@ -167,23 +174,39 @@ export class GeoreferencePanel {
       this._redrawPointMarkers();
       this._render();
     } else {
-      this.points.push({ px: this.pendingSource.px, py: this.pendingSource.py, lon: e.latlng.lng, lat: e.latlng.lat });
+      this.points.push({
+        px: this.pendingSource.px, py: this.pendingSource.py,
+        srcLat: this.pendingSource.latlng.lat, srcLng: this.pendingSource.latlng.lng,
+        lon: e.latlng.lng, lat: e.latlng.lat,
+      });
       this.pendingSource = null;
       this._redrawPointMarkers();
       this._render();
     }
   }
 
+  // Renders both ends of every control point (source pixel location + target world
+  // location) with a dashed connector, all on the always-on-top georef pane.
   _redrawPointMarkers() {
     this.pointMarkers.forEach((m) => this.map.removeLayer(m));
     this.pointMarkers = [];
+    const add = (layer) => { layer.addTo(this.map); this.pointMarkers.push(layer); };
+
     this.points.forEach((p, i) => {
-      const src = L.circleMarker([p.lat, p.lon], { radius: 5, color: "#ffd43b", fillColor: "#ffd43b", fillOpacity: 1 })
-        .bindTooltip(`#${i + 1}`, { permanent: true, direction: "top" }).addTo(this.map);
-      this.pointMarkers.push(src);
+      add(L.polyline([[p.srcLat, p.srcLng], [p.lat, p.lon]], {
+        pane: GEOREF_PANE, color: "#e6e8ee", weight: 1.5, dashArray: "6 5", interactive: false,
+      }));
+      add(L.circleMarker([p.srcLat, p.srcLng], {
+        pane: GEOREF_PANE, radius: 6, color: "#ffd43b", fillColor: "#ffd43b", fillOpacity: 1, weight: 2,
+      }).bindTooltip(`S${i + 1}`, { permanent: true, direction: "top", className: "cp-tooltip" }));
+      add(L.circleMarker([p.lat, p.lon], {
+        pane: GEOREF_PANE, radius: 6, color: "#ff6b6b", fillColor: "#ff6b6b", fillOpacity: 1, weight: 2,
+      }).bindTooltip(`T${i + 1}`, { permanent: true, direction: "top", className: "cp-tooltip" }));
     });
     if (this.pendingSource) {
-      this.pointMarkers.push(L.circleMarker(this.pendingSource.latlng, { radius: 6, color: "#ff6b6b", fillColor: "#ff6b6b", fillOpacity: 1 }).addTo(this.map));
+      add(L.circleMarker(this.pendingSource.latlng, {
+        pane: GEOREF_PANE, radius: 7, color: "#4d8dff", fillColor: "#4d8dff", fillOpacity: 1, weight: 2,
+      }));
     }
   }
 

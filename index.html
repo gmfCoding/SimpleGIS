@@ -1,0 +1,78 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0" />
+<title>SimpleGIS &mdash; Lightweight Web GIS</title>
+<link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css" />
+<link rel="stylesheet" href="css/app.css" />
+</head>
+<body>
+<div id="app">
+
+  <header id="topbar">
+    <div class="brand">🗺️ SimpleGIS</div>
+    <nav id="toolbar" class="toolbar"></nav>
+  </header>
+
+  <div id="workspace">
+    <aside id="sidebar">
+      <div class="tabs" id="sidebarTabs">
+        <button class="tab-btn active" data-tab="layers">Layers</button>
+        <button class="tab-btn" data-tab="georef">Georeference</button>
+        <button class="tab-btn" data-tab="console">Geoprocessing</button>
+        <button class="tab-btn" data-tab="crs">CRS</button>
+      </div>
+      <div class="tab-panels">
+        <section id="panel-layers" class="tab-panel active">
+          <div class="panel-toolbar" id="layerPanelToolbar"></div>
+          <div id="layerTree" class="layer-tree"></div>
+        </section>
+        <section id="panel-georef" class="tab-panel">
+          <div id="georefPanel"></div>
+        </section>
+        <section id="panel-console" class="tab-panel">
+          <div id="consolePanel"></div>
+        </section>
+        <section id="panel-crs" class="tab-panel">
+          <div id="crsPanel"></div>
+        </section>
+      </div>
+    </aside>
+
+    <main id="mainArea">
+      <div id="map"></div>
+      <div id="statusbar">
+        <span id="coordDisplay">lon, lat</span>
+        <span id="scaleInfo"></span>
+      </div>
+    </main>
+  </div>
+
+  <div id="attributePanel" class="hidden">
+    <div class="attr-header">
+      <span id="attrTitle">Attribute Table</span>
+      <div class="attr-actions" id="attrActions"></div>
+      <button id="attrClose" class="icon-btn" title="Close">✕</button>
+    </div>
+    <div id="attrTableWrap"></div>
+  </div>
+
+  <div id="modalRoot"></div>
+</div>
+
+<!-- Vendor libraries (CDN, no build step / no node required) -->
+<script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
+<script src="https://unpkg.com/leaflet-editable@1.2.0/src/Leaflet.Editable.js"></script>
+<script src="https://unpkg.com/proj4@2.9.0/dist/proj4.js"></script>
+<script src="https://unpkg.com/jszip@3.10.1/dist/jszip.min.js"></script>
+<script src="https://unpkg.com/shpjs@4.0.4/dist/shp.min.js"></script>
+<script src="https://unpkg.com/@tmcw/togeojson@5.8.1/dist/togeojson.umd.js"></script>
+<script src="https://unpkg.com/@mapbox/shp-write@0.4.3/shpwrite.js"></script>
+<script src="https://unpkg.com/tokml@0.4.0/tokml.js"></script>
+<script src="https://unpkg.com/@turf/turf@6.5.0/turf.min.js"></script>
+<script src="https://unpkg.com/pdfjs-dist@3.4.120/build/pdf.min.js"></script>
+
+<script type="module" src="js/app.js"></script>
+</body>
+</html>

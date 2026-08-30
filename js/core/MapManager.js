@@ -13,7 +13,9 @@ export class MapManager {
 
     this.baseLayers = {
       "OpenStreetMap": L.tileLayer("https://tile.openstreetmap.org/{z}/{x}/{y}.png", {
-        attribution: "&copy; OpenStreetMap contributors", maxZoom: 19,
+        // OSM's tile policy rejects requests with no Referer header (osmfoundation.org/wiki/Blocked);
+        // Firefox's privacy settings/private-browsing can strip it by default, so force it explicitly.
+        attribution: "&copy; OpenStreetMap contributors", maxZoom: 19, referrerPolicy: "origin",
       }),
       "Esri World Imagery": L.tileLayer(
         "https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}",

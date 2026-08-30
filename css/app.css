@@ -77,7 +77,7 @@ body {
 
 .panel-toolbar { display: flex; gap: 4px; flex-wrap: wrap; margin-bottom: 8px; }
 
-.layer-tree { font-size: 13px; }
+.layer-tree { font-size: 13px; min-height: 120px; }
 .layer-node { border-radius: 4px; margin-bottom: 2px; }
 .layer-row {
   display: flex;
@@ -86,12 +86,28 @@ body {
   padding: 4px 6px;
   border-radius: 4px;
   cursor: default;
+  border-top: 2px solid transparent;
+  border-bottom: 2px solid transparent;
 }
 .layer-row:hover { background: var(--panel); }
 .layer-row.selected { background: var(--accent-dim); }
+.layer-row.dragging { opacity: 0.4; }
+.layer-row.drop-before { border-top-color: var(--accent); }
+.layer-row.drop-after { border-bottom-color: var(--accent); }
+.layer-row.drop-inside { background: var(--accent-dim); outline: 2px dashed var(--accent); outline-offset: -2px; }
 .layer-row .name { flex: 1 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; cursor: pointer; }
 .layer-row input[type=checkbox] { flex: 0 0 auto; width: auto; margin: 0; cursor: pointer; }
-.layer-children { padding-left: 16px; }
+.layer-children { padding-left: 16px; min-height: 4px; }
+.root-dropzone {
+  margin-top: 6px;
+  padding: 8px;
+  border: 1px dashed var(--border);
+  border-radius: 4px;
+  text-align: center;
+  font-size: 11px;
+  color: var(--text-dim);
+}
+.root-dropzone.drop-inside { border-color: var(--accent); color: var(--text); background: var(--accent-dim); }
 .swatch { width: 12px; height: 12px; border-radius: 2px; flex: 0 0 auto; border: 1px solid #0006; }
 .layer-actions { display: flex; gap: 2px; flex: 0 0 auto; }
 .layer-actions button { background: none; border: none; color: var(--text-dim); cursor: pointer; padding: 2px 4px; }

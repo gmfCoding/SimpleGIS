@@ -43,6 +43,54 @@ export class LayerManager {
     return this.all().filter((l) => l.parentId === parentId);
   }
 
+  // Prevents dropping a group into itself or into one of its own descendants.
+  canMoveInto(id, parentId) {
+    if (id === parentId) return false;
+    let cur = parentId;
+    while (cur) {
+      if (cur === id) return false;
+      cur = this.get(cur)?.parentId ?? null;
+    }
+    return true;
+  }
+
+  _reorder(id, parentId, insertBeforeId) {
+    const rec = this.layers.get(id);
+    if (!rec || !this.canMoveInto(id, parentId)) return;
+    rec.parentId = parentId;
+    this.order = this.order.filter((x) => x !== id);
+    const idx = insertBeforeId != null ? this.order.indexOf(insertBeforeId) : -1;
+    this.order.splice(idx >= 0 ? idx : this.order.length, 0, id);
+    this._syncZOrder();
+    bus.emit("layers:changed");
+  }
+
+  // Reparents a layer/group as the last child of `parentId` (or root, if null).
+  moveInto(id, parentId) {
+    this._reorder(id, parentId, null);
+  }
+
+  moveBefore(id, targetId) {
+    const target = this.get(targetId);
+    if (!target) return;
+    this._reorder(id, target.parentId, targetId);
+  }
+
+  moveAfter(id, targetId) {
+    const target = this.get(targetId);
+    if (!target) return;
+    const siblingsOrder = this.order.filter((x) => x !== id);
+    const insertBeforeId = siblingsOrder[siblingsOrder.indexOf(targetId) + 1] ?? null;
+    this._reorder(id, target.parentId, insertBeforeId);
+  }
+
+  // Keeps the map draw order in sync with panel order: layers listed higher render on top.
+  _syncZOrder() {
+    for (let i = this.order.length - 1; i >= 0; i--) {
+      this.get(this.order[i])?.leafletLayer?.bringToFront?.();
+    }
+  }
+
   remove(id) {
     const rec = this.layers.get(id);
     if (!rec) return;

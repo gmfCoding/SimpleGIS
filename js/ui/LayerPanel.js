@@ -78,6 +78,24 @@ export class LayerPanel {
     this.treeEl.innerHTML = "";
     const roots = this.lm.all().filter((l) => !l.parentId);
     for (const rec of roots) this.treeEl.appendChild(this._renderNode(rec));
+    this.treeEl.appendChild(this._buildRootDropZone());
+  }
+
+  // Always-present drop target (regardless of how much content fills the panel) so a
+  // layer can be dragged out of a group back to the top level.
+  _buildRootDropZone() {
+    const zone = document.createElement("div");
+    zone.className = "root-dropzone";
+    zone.textContent = "Drop here to move to top level";
+    zone.ondragover = (e) => { e.preventDefault(); e.dataTransfer.dropEffect = "move"; zone.classList.add("drop-inside"); };
+    zone.ondragleave = () => zone.classList.remove("drop-inside");
+    zone.ondrop = (e) => {
+      e.preventDefault();
+      zone.classList.remove("drop-inside");
+      const draggedId = e.dataTransfer.getData("text/plain");
+      if (draggedId) this.lm.moveInto(draggedId, null);
+    };
+    return zone;
   }
 
   _renderNode(rec) {
@@ -85,6 +103,8 @@ export class LayerPanel {
     node.className = "layer-node";
     const row = document.createElement("div");
     row.className = "layer-row" + (this.lm.selectedId === rec.id ? " selected" : "");
+    row.draggable = true;
+    this._bindDragHandlers(row, rec);
 
     const cb = document.createElement("input");
     cb.type = "checkbox";
@@ -151,6 +171,41 @@ export class LayerPanel {
     b.title = title;
     b.onclick = (e) => { e.stopPropagation(); onClick(e); };
     return b;
+  }
+
+  // Drag-and-drop reordering/grouping: drop in the top/bottom third of a row to reorder
+  // as a sibling before/after it; drop in the middle of a group row to move inside it.
+  _bindDragHandlers(row, rec) {
+    row.addEventListener("dragstart", (e) => {
+      e.dataTransfer.effectAllowed = "move";
+      e.dataTransfer.setData("text/plain", rec.id);
+      requestAnimationFrame(() => row.classList.add("dragging"));
+    });
+    row.addEventListener("dragend", () => row.classList.remove("dragging"));
+    row.addEventListener("dragover", (e) => {
+      e.preventDefault();
+      e.dataTransfer.dropEffect = "move";
+      const rect = row.getBoundingClientRect();
+      const fraction = (e.clientY - rect.top) / rect.height;
+      const zone = rec.type === "group"
+        ? (fraction < 0.25 ? "before" : fraction > 0.75 ? "after" : "inside")
+        : (fraction < 0.5 ? "before" : "after");
+      row.classList.remove("drop-before", "drop-after", "drop-inside");
+      row.classList.add(`drop-${zone}`);
+      row.dataset.dropZone = zone;
+    });
+    row.addEventListener("dragleave", () => row.classList.remove("drop-before", "drop-after", "drop-inside"));
+    row.addEventListener("drop", (e) => {
+      e.preventDefault();
+      e.stopPropagation();
+      const zone = row.dataset.dropZone;
+      row.classList.remove("drop-before", "drop-after", "drop-inside");
+      const draggedId = e.dataTransfer.getData("text/plain");
+      if (!draggedId || draggedId === rec.id) return;
+      if (zone === "inside") this.lm.moveInto(draggedId, rec.id);
+      else if (zone === "before") this.lm.moveBefore(draggedId, rec.id);
+      else this.lm.moveAfter(draggedId, rec.id);
+    });
   }
 
   _pickColor(rec) {

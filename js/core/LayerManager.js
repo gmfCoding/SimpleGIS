@@ -7,7 +7,8 @@ export function nextId(prefix = "layer") {
 
 // Central registry of layers & groups shown in the sidebar tree.
 // A "layer" record: { id, name, type: 'vector'|'raster'|'group', parentId, visible,
-//   leafletLayer, geojson (vector only), style, crs, image (raster only), editable }
+//   leafletLayer, geojson (vector only), fields (vector only, persistent schema),
+//   style, crs, image (raster only), editable }
 export class LayerManager {
   constructor(map) {
     this.map = map;

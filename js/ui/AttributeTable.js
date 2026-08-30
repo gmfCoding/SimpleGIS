@@ -62,6 +62,7 @@ export class AttributeTable {
 
   open(record) {
     this.record = record;
+    record.fields = record.fields || [];
     record.selectedFids = record.selectedFids || new Set();
     this.panel.classList.remove("hidden");
     this.titleEl.textContent = `Attributes — ${record.name}`;
@@ -84,8 +85,10 @@ export class AttributeTable {
     this.actionsEl.append(addRow, addCol, hint);
   }
 
+  // Field schema lives on the layer (record.fields) so it survives having zero rows; feature
+  // properties are still scanned so imported layers never lose a column.
   _fields() {
-    const set = new Set();
+    const set = new Set(this.record.fields || []);
     for (const f of this.record.geojson.features) {
       for (const k of Object.keys(f.properties || {})) if (!k.startsWith("__")) set.add(k);
     }
@@ -185,7 +188,10 @@ export class AttributeTable {
   async _addField() {
     const name = await promptModal("New Field", "Field name");
     if (!name) return;
+    if (!this.record.fields) this.record.fields = [];
+    if (!this.record.fields.includes(name)) this.record.fields.push(name);
     for (const f of this.record.geojson.features) { f.properties = f.properties || {}; if (!(name in f.properties)) f.properties[name] = ""; }
+    bus.emit("layers:changed"); // so the properties panel's field list picks it up
     this._renderTable();
   }
 }

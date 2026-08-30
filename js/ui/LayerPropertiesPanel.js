@@ -1,5 +1,5 @@
 import { bus } from "../core/EventBus.js";
-import { assignCategoryColors } from "../layers/LayerFactory.js";
+import { assignCategoryColors, deriveFields } from "../layers/LayerFactory.js";
 
 // Layer Properties: rendering / symbology controls for vector layers, opacity + a link
 // into the georeferencing tool for raster layers. Always reflects the currently
@@ -27,7 +27,10 @@ export class LayerPropertiesPanel {
   _renderVector(record) {
     record.style = record.style || {};
     const s = record.style;
-    const fields = [...new Set(record.geojson.features.flatMap((f) => Object.keys(f.properties || {}).filter((k) => !k.startsWith("__"))))];
+    s.mode = s.mode || "single";
+    s.categories = s.categories || {};
+    if (s.visualiseAll == null) s.visualiseAll = true;
+    const fields = record.fields?.length ? record.fields : deriveFields(record.geojson);
 
     this.el.innerHTML = `
       <div><strong>${record.name}</strong></div>
@@ -38,10 +41,16 @@ export class LayerPropertiesPanel {
         <option value="categorized" ${s.mode === "categorized" ? "selected" : ""}>Categorized by field</option>
       </select>
 
+      <label style="margin-top:8px; display:flex; align-items:center; gap:6px;">
+        <input type="checkbox" id="pVisualiseAll" ${s.visualiseAll === false ? "" : "checked"} />
+        <span>Visualise all</span>
+      </label>
+      <p class="hint" style="margin:2px 0 0;">Off hides features that have no key-value colour; on draws them with the default colour.</p>
+
       <div id="pSingleBlock" style="${s.mode === "categorized" ? "display:none" : ""}">
-        <label>Stroke color</label>
+        <label>Default colour</label>
         <input type="color" id="pColor" value="${s.color || "#4d8dff"}" />
-        <label>Fill color</label>
+        <label>Fill colour</label>
         <input type="color" id="pFillColor" value="${s.fillColor || "#4d8dff"}" />
       </div>
 
@@ -64,7 +73,12 @@ export class LayerPropertiesPanel {
     this.el.querySelector("#pSymMode").onchange = (e) => {
       s.mode = e.target.value;
       if (s.mode === "categorized" && s.field) s.categories = assignCategoryColors(record.geojson, s.field);
+      else if (s.mode === "single") s.categories = {}; // key-value colours are opt-in: opting out clears them
       this._render();
+      apply();
+    };
+    this.el.querySelector("#pVisualiseAll").onchange = (e) => {
+      s.visualiseAll = e.target.checked;
       apply();
     };
     this.el.querySelector("#pColor").oninput = (e) => { s.color = e.target.value; apply(); };

@@ -1,4 +1,4 @@
-import { randomColor } from "../layers/LayerFactory.js";
+import { randomColor, deriveFields } from "../layers/LayerFactory.js";
 import { nextFid } from "../editing/FeatureEditor.js";
 
 // Custom JavaScript geoprocessing console. User scripts run in the page's own JS context
@@ -52,7 +52,7 @@ export class ConsolePanel {
       addLayer: (name, geojson) => {
         const fc = geojson.type === "FeatureCollection" ? geojson : { type: "FeatureCollection", features: [geojson] };
         for (const f of fc.features) { f.properties = f.properties || {}; if (f.properties.__fid == null) f.properties.__fid = nextFid(); }
-        const rec = this.lm.addLayer({ name, type: "vector", geojson: fc, style: { color: randomColor() } });
+        const rec = this.lm.addLayer({ name, type: "vector", geojson: fc, fields: deriveFields(fc), style: { color: randomColor() } });
         this.featureEditor.redraw(rec);
         return rec.id;
       },

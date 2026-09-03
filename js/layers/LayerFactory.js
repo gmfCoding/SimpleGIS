@@ -40,22 +40,17 @@ export function assignCategoryColors(geojson, field) {
 
 const HIDDEN = { color: "transparent", fillColor: "transparent", fillOpacity: 0, opacity: 0, weight: 0 };
 
-// Gives a newly-seen value (for a categorized field) the next palette colour and persists
-// it, so symbology stays in sync as new unique data is added instead of going stale.
-function colorForNewValue(s, key) {
-  if (!s.categories) s.categories = {};
-  if (!(key in s.categories)) s.categories[key] = PALETTE[Object.keys(s.categories).length % PALETTE.length];
-  return s.categories[key];
-}
-
 function colorFor(feature, s) {
   if (s.mode === "categorized" && s.field) {
     const key = String(feature.properties?.[s.field] ?? "");
-    const color = s.categories?.[key] || colorForNewValue(s, key);
-    return { color, fillColor: color };
+    const color = s.categories?.[key];
+    // Key-value colours are strictly opt-in (ArcGIS Pro style): a value only gets its own
+    // colour once it's explicitly added to the visualisation list. Unlisted values use the
+    // default colour while "visualise all" is on, and are hidden when it's off.
+    if (color) return { color, fillColor: color };
+    if (s.visualiseAll === false) return HIDDEN;
+    return { color: s.color, fillColor: s.fillColor };
   }
-  // Single symbol: key-value colours are opt-in, so without them features render with the
-  // default colour while "visualise all" is on, and are hidden when it is turned off.
   if (s.visualiseAll === false) return HIDDEN;
   return { color: s.color, fillColor: s.fillColor };
 }
@@ -66,7 +61,7 @@ export function buildVectorLayer(geojson, style = {}) {
   // the record's style so auto-assigned colours persist and show up in the legend.
   if (!style.categories) { s.categories = {}; style.categories = s.categories; }
   return L.geoJSON(geojson, {
-    style: (feature) => ({ ...colorFor(feature, s), weight: s.weight, fillOpacity: s.fillOpacity }),
+    style: (feature) => ({ weight: s.weight, fillOpacity: s.fillOpacity, ...colorFor(feature, s) }),
     pointToLayer: (feature, latlng) => L.circleMarker(latlng, {
       radius: s.radius, weight: s.weight, fillOpacity: s.fillOpacity, ...colorFor(feature, s),
     }),

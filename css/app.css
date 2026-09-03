@@ -165,6 +165,7 @@ table.attr-table th, table.attr-table td {
 table.attr-table th { background: var(--panel); position: sticky; top: 0; }
 table.attr-table td[contenteditable=true] { cursor: text; }
 table.attr-table tr.selected-row td { background: #2f5fb855; }
+table.attr-table tr.attr-spacer-row td { border: none; padding: 0; }
 
 label { display: block; font-size: 12px; margin: 6px 0 2px; color: var(--text-dim); }
 input:not([type=checkbox]):not([type=radio]), select, textarea {

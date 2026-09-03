@@ -9,7 +9,8 @@ turf, JSZip, shpjs, shp-write, togeojson, tokml, pdf.js) are loaded from CDN in 
 Any static file server works, e.g.:
 
 ```bash
-python3 -m http.server 8080
+
+
 ```
 
 Then open `http://localhost:8080`.

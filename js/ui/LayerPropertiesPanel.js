@@ -1,5 +1,5 @@
 import { bus } from "../core/EventBus.js";
-import { assignCategoryColors, deriveFields } from "../layers/LayerFactory.js";
+import { assignCategoryColors, deriveFields, PALETTE } from "../layers/LayerFactory.js";
 
 // Layer Properties: rendering / symbology controls for vector layers, opacity + a link
 // into the georeferencing tool for raster layers. Always reflects the currently
@@ -45,7 +45,7 @@ export class LayerPropertiesPanel {
         <input type="checkbox" id="pVisualiseAll" ${s.visualiseAll === false ? "" : "checked"} />
         <span>Visualise all</span>
       </label>
-      <p class="hint" style="margin:2px 0 0;">Off hides features that have no key-value colour; on draws them with the default colour.</p>
+      <p class="hint" style="margin:2px 0 0;">Off hides values not on the list; on draws them with the default colour.</p>
 
       <div id="pSingleBlock" style="${s.mode === "categorized" ? "display:none" : ""}">
         <label>Default colour</label>
@@ -72,8 +72,8 @@ export class LayerPropertiesPanel {
 
     this.el.querySelector("#pSymMode").onchange = (e) => {
       s.mode = e.target.value;
-      if (s.mode === "categorized" && s.field) s.categories = assignCategoryColors(record.geojson, s.field);
-      else if (s.mode === "single") s.categories = {}; // key-value colours are opt-in: opting out clears them
+      if (s.mode === "single") s.categories = {}; // opting out clears the curated list
+      s.categories = s.categories || {};
       this._render();
       apply();
     };
@@ -91,7 +91,7 @@ export class LayerPropertiesPanel {
     if (fieldSel) {
       fieldSel.onchange = (e) => {
         s.field = e.target.value || null;
-        s.categories = s.field ? assignCategoryColors(record.geojson, s.field) : {};
+        s.categories = {}; // list is opt-in: picking a field starts empty; add values explicitly
         this._renderLegend(record);
         apply();
       };
@@ -104,17 +104,54 @@ export class LayerPropertiesPanel {
     const legend = this.el.querySelector("#pLegend");
     if (!legend) return;
     const entries = Object.entries(s.categories || {});
-    legend.innerHTML = entries.map(([value, color], i) => `
-      <div class="field-row" style="margin-bottom:3px;">
-        <input type="color" data-value="${value}" value="${color}" style="flex:0 0 32px;" />
-        <span style="flex:1;">${value || "(blank)"}</span>
-      </div>`).join("") || `<span class="hint">No values found for this field.</span>`;
-    legend.querySelectorAll("input[type=color]").forEach((input) => {
+    const nextColour = PALETTE[Object.keys(s.categories || {}).length % PALETTE.length];
+    legend.innerHTML = `
+      ${entries.map(([value, color]) => `
+        <div class="field-row" style="margin-bottom:3px;">
+          <input type="color" data-value="${value}" value="${color}" style="flex:0 0 32px;" />
+          <span style="flex:1;">${value || "(blank)"}</span>
+          <button class="icon-btn" data-del="${value}" title="Remove from list" style="flex:0 0 auto;">✕</button>
+        </div>`).join("")}
+      ${entries.length ? "" : `<span class="hint">List is empty — unlisted values use the default colour.</span>`}
+      <div class="field-row" style="margin-top:6px; gap:4px;">
+        <input type="text" id="pNewVal" placeholder="Value to add" style="flex:1; min-width:0;" />
+        <input type="color" id="pNewCol" value="${nextColour}" style="flex:0 0 32px;" />
+        <button class="btn" id="pAddVal" style="flex:0 0 auto;">＋ Add</button>
+      </div>
+      <button class="btn" id="pAddAll" style="margin-top:4px;">Add all current values</button>
+    `;
+
+    legend.querySelectorAll("input[type=color][data-value]").forEach((input) => {
       input.oninput = () => {
         s.categories[input.dataset.value] = input.value;
         this.featureEditor.redraw(record);
       };
     });
+    legend.querySelectorAll("[data-del]").forEach((btn) => {
+      btn.onclick = () => {
+        delete s.categories[btn.dataset.del];
+        this._renderLegend(record);
+        this.featureEditor.redraw(record);
+      };
+    });
+    const addBtn = legend.querySelector("#pAddVal");
+    if (addBtn) {
+      addBtn.onclick = () => {
+        const val = legend.querySelector("#pNewVal").value;
+        if (val === "") return;
+        s.categories[val] = legend.querySelector("#pNewCol").value;
+        this._renderLegend(record);
+        this.featureEditor.redraw(record);
+      };
+    }
+    const addAll = legend.querySelector("#pAddAll");
+    if (addAll) {
+      addAll.onclick = () => {
+        s.categories = assignCategoryColors(record.geojson, s.field);
+        this._renderLegend(record);
+        this.featureEditor.redraw(record);
+      };
+    }
   }
 
   _renderRaster(record) {
